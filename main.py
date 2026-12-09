@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
 import backend
@@ -66,6 +66,7 @@ class DocumentInfo(BaseModel):
     document_id: str
     source: Optional[str] = None
     content_hash: Optional[str] = None
+    organization_id: Optional[str] = None
 
 
 def require_internal_access(x_boloy_token: Optional[str] = Header(default=None)) -> None:
@@ -98,11 +99,19 @@ def health() -> dict[str, str]:
     response_model=list[DocumentInfo],
     dependencies=[Depends(require_internal_access)],
 )
-def documents() -> list[DocumentInfo]:
+def documents(
+    organization_id: str = Query(default="collabcircle", min_length=1),
+) -> list[DocumentInfo]:
     vector_store = get_store()
     if vector_store is None:
         return []
-    return [DocumentInfo(**document) for document in backend.list_documents(vector_store)]
+    return [
+        DocumentInfo(**document)
+        for document in backend.list_documents(
+            vector_store,
+            organization_id=organization_id,
+        )
+    ]
 
 
 @app.post(
@@ -110,7 +119,10 @@ def documents() -> list[DocumentInfo]:
     response_model=IngestResponse,
     dependencies=[Depends(require_internal_access)],
 )
-async def ingest(files: list[UploadFile] = File(...)) -> IngestResponse:
+async def ingest(
+    files: list[UploadFile] = File(...),
+    organization_id: str = "collabcircle",
+) -> IngestResponse:
     if not files:
         raise HTTPException(status_code=400, detail="At least one PDF is required")
 
@@ -126,7 +138,10 @@ async def ingest(files: list[UploadFile] = File(...)) -> IngestResponse:
         payloads.append((file.filename, content))
 
     try:
-        result = backend.ingest_documents(payloads)
+        result = backend.ingest_documents(
+            payloads,
+            organization_id=organization_id,
+        )
         get_store.cache_clear()
     except Exception as exc:
         raise HTTPException(status_code=422, detail="Document ingestion failed") from exc
@@ -163,7 +178,11 @@ def chat(request: ChatRequest) -> ChatResponse:
         raise HTTPException(status_code=503, detail="Boloy knowledge base is unavailable")
 
     try:
-        chain = backend.get_rag_chain(vector_store, language=request.language)
+        chain = backend.get_rag_chain(
+            vector_store,
+            language=request.language,
+            organization_id=request.organization_id,
+        )
         result = chain.invoke({
             "input": request.message,
             "language": request.language,

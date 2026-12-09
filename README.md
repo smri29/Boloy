@@ -71,8 +71,8 @@ The NestJS backend should call `POST /v1/chat`. Set `BALOY_INTERNAL_TOKEN` in pr
 Knowledge management endpoints are also available to the authenticated backend:
 
 ```text
-GET    /v1/knowledge/documents
-POST   /v1/knowledge/documents   (multipart PDF upload)
+GET    /v1/knowledge/documents?organization_id=collabcircle
+POST   /v1/knowledge/documents   (multipart PDF upload + organization_id)
 DELETE /v1/knowledge/documents/:document_id
 ```
 

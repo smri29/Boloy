@@ -28,11 +28,25 @@ LLM_MODEL = os.getenv("BALOY_LLM_MODEL", "gemini-flash-latest")
 CHUNK_SIZE = int(os.getenv("BALOY_CHUNK_SIZE", "1000"))
 CHUNK_OVERLAP = int(os.getenv("BALOY_CHUNK_OVERLAP", "200"))
 RETRIEVAL_K = int(os.getenv("BALOY_RETRIEVAL_K", "5"))
+DEFAULT_ORGANIZATION_ID = os.getenv("BALOY_DEFAULT_ORGANIZATION_ID", "collabcircle")
 
 
 @lru_cache(maxsize=1)
 def get_embedding_function():
     return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+
+
+def ensure_organization_metadata(vector_store):
+    """Tag legacy chunks so organization-scoped retrieval remains compatible."""
+    records = vector_store.get(include=["metadatas"])
+    ids = records.get("ids", [])
+    metadatas = records.get("metadatas", [])
+    for document_id, metadata in zip(ids, metadatas):
+        if metadata and not metadata.get("organization_id"):
+            vector_store._collection.update(
+                ids=[document_id],
+                metadatas=[{**metadata, "organization_id": DEFAULT_ORGANIZATION_ID}],
+            )
 
 
 def get_vector_store():
@@ -41,22 +55,24 @@ def get_vector_store():
         return None
 
     if os.path.exists(PERSIST_DIRECTORY) and os.path.isdir(PERSIST_DIRECTORY):
-        return Chroma(
+        vector_store = Chroma(
             persist_directory=PERSIST_DIRECTORY,
             embedding_function=get_embedding_function(),
         )
+        ensure_organization_metadata(vector_store)
+        return vector_store
     return None
 
-def update_knowledge_base(uploaded_files):
+def update_knowledge_base(uploaded_files, organization_id=DEFAULT_ORGANIZATION_ID):
     """Processes uploaded PDFs and adds them to the persistent DB."""
     documents = [
         (uploaded_file.name, uploaded_file.getvalue())
         for uploaded_file in uploaded_files
     ]
-    return ingest_documents(documents)
+    return ingest_documents(documents, organization_id=organization_id)
 
 
-def ingest_documents(documents):
+def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
     """Add new PDF documents, skipping files already present by content hash.
 
     ``documents`` is an iterable of ``(filename, bytes)`` pairs so both the
@@ -100,6 +116,7 @@ def ingest_documents(documents):
                 "source": safe_name,
                 "document_id": document_id,
                 "content_hash": content_hash,
+                "organization_id": organization_id,
             })
             split.metadata["page"] = int(split.metadata.get("page", 0))
             all_splits.append(split)
@@ -124,12 +141,14 @@ def ingest_documents(documents):
     }
 
 
-def list_documents(vector_store):
+def list_documents(vector_store, organization_id=None):
     """Return unique document metadata currently known to the vector store."""
     records = vector_store.get(include=["metadatas"])
     documents = {}
     for metadata in records.get("metadatas", []):
         if not metadata:
+            continue
+        if organization_id and metadata.get("organization_id") not in (None, organization_id):
             continue
         document_id = metadata.get("document_id") or metadata.get("source")
         if document_id and document_id not in documents:
@@ -137,6 +156,7 @@ def list_documents(vector_store):
                 "document_id": document_id,
                 "source": metadata.get("source"),
                 "content_hash": metadata.get("content_hash"),
+                "organization_id": metadata.get("organization_id"),
             }
     return list(documents.values())
 
@@ -157,11 +177,12 @@ def delete_document(vector_store, document_id):
         vector_store.delete(ids=ids)
     return len(ids)
 
-def get_rag_chain(vector_store, language="auto"):
+def get_rag_chain(vector_store, language="auto", organization_id=None):
     """Creates the RAG chain (Retrieval + Generation)."""
-    retriever = vector_store.as_retriever(
-        search_kwargs={"k": RETRIEVAL_K},
-    )
+    search_kwargs = {"k": RETRIEVAL_K}
+    if organization_id:
+        search_kwargs["filter"] = {"organization_id": organization_id}
+    retriever = vector_store.as_retriever(search_kwargs=search_kwargs)
 
     contextualize_prompt = ChatPromptTemplate.from_messages([
         (
