@@ -81,7 +81,8 @@ with st.sidebar:
             if st.button("Update Database"):
                 if uploaded_files:
                     with st.spinner("Processing..."):
-                        st.session_state.vector_store = backend.update_knowledge_base(uploaded_files)
+                        result = backend.update_knowledge_base(uploaded_files)
+                        st.session_state.vector_store = result["vector_store"]
                         st.success("Updated!")
 
     # C. FOOTER (Developed By + Socials)

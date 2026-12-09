@@ -68,6 +68,16 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 The NestJS backend should call `POST /v1/chat`. Set `BALOY_INTERNAL_TOKEN` in production and send it as the `X-Boloy-Token` header.
 
+Knowledge management endpoints are also available to the authenticated backend:
+
+```text
+GET    /v1/knowledge/documents
+POST   /v1/knowledge/documents   (multipart PDF upload)
+DELETE /v1/knowledge/documents/:document_id
+```
+
+Uploads are identified by SHA-256 content hash, so the same PDF is skipped instead of being indexed twice.
+
 Optional runtime settings:
 
 ```ini
@@ -76,6 +86,7 @@ BALOY_EMBEDDING_MODEL="all-MiniLM-L6-v2"
 BALOY_RETRIEVAL_K="5"
 BALOY_CHUNK_SIZE="1000"
 BALOY_CHUNK_OVERLAP="200"
+BALOY_MAX_DOCUMENT_BYTES="26214400"
 ```
 
 The included `Dockerfile` and `render.yaml` configure Boloy as a Render web service. The first deployment downloads the local embedding model.

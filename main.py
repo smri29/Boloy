@@ -11,12 +11,13 @@ from functools import lru_cache
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 import backend
 
 load_dotenv()
+MAX_DOCUMENT_BYTES = int(os.getenv("BALOY_MAX_DOCUMENT_BYTES", str(25 * 1024 * 1024)))
 
 app = FastAPI(
     title="Boloy AI Service",
@@ -50,6 +51,23 @@ class ChatResponse(BaseModel):
     conversation_id: Optional[str] = None
 
 
+class IngestedDocument(BaseModel):
+    document_id: str
+    source: str
+    chunks: int
+
+
+class IngestResponse(BaseModel):
+    ingested: list[IngestedDocument]
+    skipped: list[str]
+
+
+class DocumentInfo(BaseModel):
+    document_id: str
+    source: Optional[str] = None
+    content_hash: Optional[str] = None
+
+
 def require_internal_access(x_boloy_token: Optional[str] = Header(default=None)) -> None:
     """Protect service-to-service calls when BALOY_INTERNAL_TOKEN is configured."""
     expected = os.getenv("BALOY_INTERNAL_TOKEN")
@@ -73,6 +91,65 @@ def get_store():
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"service": "boloy", "status": "ok"}
+
+
+@app.get(
+    "/v1/knowledge/documents",
+    response_model=list[DocumentInfo],
+    dependencies=[Depends(require_internal_access)],
+)
+def documents() -> list[DocumentInfo]:
+    vector_store = get_store()
+    if vector_store is None:
+        return []
+    return [DocumentInfo(**document) for document in backend.list_documents(vector_store)]
+
+
+@app.post(
+    "/v1/knowledge/documents",
+    response_model=IngestResponse,
+    dependencies=[Depends(require_internal_access)],
+)
+async def ingest(files: list[UploadFile] = File(...)) -> IngestResponse:
+    if not files:
+        raise HTTPException(status_code=400, detail="At least one PDF is required")
+
+    payloads = []
+    for file in files:
+        if not file.filename or not file.filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=415, detail="Only PDF files are supported")
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail=f"Empty file: {file.filename}")
+        if len(content) > MAX_DOCUMENT_BYTES:
+            raise HTTPException(status_code=413, detail=f"File too large: {file.filename}")
+        payloads.append((file.filename, content))
+
+    try:
+        result = backend.ingest_documents(payloads)
+        get_store.cache_clear()
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Document ingestion failed") from exc
+
+    return IngestResponse(
+        ingested=[IngestedDocument(**item) for item in result["ingested"]],
+        skipped=result["skipped"],
+    )
+
+
+@app.delete(
+    "/v1/knowledge/documents/{document_id}",
+    dependencies=[Depends(require_internal_access)],
+)
+def remove_document(document_id: str) -> dict[str, int | str]:
+    vector_store = get_store()
+    if vector_store is None:
+        raise HTTPException(status_code=404, detail="Knowledge base is empty")
+    deleted = backend.delete_document(vector_store, document_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Document not found")
+    get_store.cache_clear()
+    return {"document_id": document_id, "deleted_chunks": deleted}
 
 
 @app.post(

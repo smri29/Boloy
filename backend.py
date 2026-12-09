@@ -1,5 +1,7 @@
 import os
 import sys
+import hashlib
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -47,33 +49,113 @@ def get_vector_store():
 
 def update_knowledge_base(uploaded_files):
     """Processes uploaded PDFs and adds them to the persistent DB."""
-    embedding_function = get_embedding_function()
-    all_splits = []
-    
-    for uploaded_file in uploaded_files:
-        # Save temp file
-        with open(uploaded_file.name, "wb") as f:
-            f.write(uploaded_file.getbuffer())
-        
-        loader = PyPDFLoader(uploaded_file.name)
-        docs = loader.load()
-        text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=CHUNK_SIZE,
-            chunk_overlap=CHUNK_OVERLAP,
-        )
-        splits = text_splitter.split_documents(docs)
-        all_splits.extend(splits)
-        
-        # Cleanup
-        os.remove(uploaded_file.name)
+    documents = [
+        (uploaded_file.name, uploaded_file.getvalue())
+        for uploaded_file in uploaded_files
+    ]
+    return ingest_documents(documents)
 
-    # Save to Chroma
-    vector_store = Chroma.from_documents(
-        documents=all_splits,
-        embedding=embedding_function,
-        persist_directory=PERSIST_DIRECTORY
+
+def ingest_documents(documents):
+    """Add new PDF documents, skipping files already present by content hash.
+
+    ``documents`` is an iterable of ``(filename, bytes)`` pairs so both the
+    legacy Streamlit UI and the FastAPI upload endpoint can use the same logic.
+    """
+    embedding_function = get_embedding_function()
+    text_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
     )
-    return vector_store
+    all_splits = []
+    ingested = []
+    skipped = []
+
+    Path(PERSIST_DIRECTORY).mkdir(parents=True, exist_ok=True)
+    vector_store = Chroma(
+        persist_directory=PERSIST_DIRECTORY,
+        embedding_function=embedding_function,
+    )
+
+    for filename, content in documents:
+        content_hash = hashlib.sha256(content).hexdigest()
+        existing = vector_store.get(
+            where={"content_hash": content_hash},
+            include=["metadatas"],
+        )
+        if existing.get("ids"):
+            skipped.append(filename)
+            continue
+
+        safe_name = Path(filename).name
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as temporary_file:
+            temporary_file.write(content)
+            temporary_file.flush()
+            pages = PyPDFLoader(temporary_file.name).load()
+
+        document_id = content_hash[:16]
+        splits = text_splitter.split_documents(pages)
+        for index, split in enumerate(splits):
+            split.metadata.update({
+                "source": safe_name,
+                "document_id": document_id,
+                "content_hash": content_hash,
+            })
+            split.metadata["page"] = int(split.metadata.get("page", 0))
+            all_splits.append(split)
+
+        ingested.append({
+            "document_id": document_id,
+            "source": safe_name,
+            "chunks": len(splits),
+        })
+
+    if all_splits:
+        ids = [
+            f"{split.metadata['document_id']}:{index}"
+            for index, split in enumerate(all_splits)
+        ]
+        vector_store.add_documents(documents=all_splits, ids=ids)
+
+    return {
+        "ingested": ingested,
+        "skipped": skipped,
+        "vector_store": vector_store,
+    }
+
+
+def list_documents(vector_store):
+    """Return unique document metadata currently known to the vector store."""
+    records = vector_store.get(include=["metadatas"])
+    documents = {}
+    for metadata in records.get("metadatas", []):
+        if not metadata:
+            continue
+        document_id = metadata.get("document_id") or metadata.get("source")
+        if document_id and document_id not in documents:
+            documents[document_id] = {
+                "document_id": document_id,
+                "source": metadata.get("source"),
+                "content_hash": metadata.get("content_hash"),
+            }
+    return list(documents.values())
+
+
+def delete_document(vector_store, document_id):
+    """Delete all chunks belonging to a document."""
+    records = vector_store.get(
+        where={"document_id": document_id},
+        include=["metadatas"],
+    )
+    if not records.get("ids"):
+        records = vector_store.get(
+            where={"source": document_id},
+            include=["metadatas"],
+        )
+    ids = records.get("ids", [])
+    if ids:
+        vector_store.delete(ids=ids)
+    return len(ids)
 
 def get_rag_chain(vector_store, language="auto"):
     """Creates the RAG chain (Retrieval + Generation)."""
