@@ -75,8 +75,8 @@ def update_knowledge_base(uploaded_files, organization_id=DEFAULT_ORGANIZATION_I
 def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
     """Add new PDF documents, skipping files already present by content hash.
 
-    ``documents`` is an iterable of ``(filename, bytes)`` pairs so both the
-    legacy Streamlit UI and the FastAPI upload endpoint can use the same logic.
+    ``documents`` is an iterable of ``(filename, bytes)`` pairs so API clients
+    can share the same ingestion logic.
     """
     embedding_function = get_embedding_function()
     text_splitter = RecursiveCharacterTextSplitter(
