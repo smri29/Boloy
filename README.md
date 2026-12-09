@@ -73,7 +73,7 @@ Knowledge management endpoints are also available to the authenticated backend:
 ```text
 GET    /v1/knowledge/documents?organization_id=collabcircle
 POST   /v1/knowledge/documents   (multipart PDF upload + organization_id)
-DELETE /v1/knowledge/documents/:document_id
+DELETE /v1/knowledge/documents/:document_id?organization_id=collabcircle
 ```
 
 Uploads are identified by SHA-256 content hash, so the same PDF is skipped instead of being indexed twice.
@@ -90,6 +90,8 @@ BALOY_MAX_DOCUMENT_BYTES="26214400"
 ```
 
 The included `Dockerfile` and `render.yaml` configure Boloy as a Render web service. The first deployment downloads the local embedding model.
+
+See [docs/api-contract.md](docs/api-contract.md) for the NestJS integration contract and error behavior.
 
 ---
 

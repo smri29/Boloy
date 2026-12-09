@@ -6,24 +6,50 @@ This service owns retrieval and answer generation only.
 
 import hashlib
 import hmac
+import logging
 import os
+import time
+import uuid
 from functools import lru_cache
 from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile, status
+from fastapi import Request
 from pydantic import BaseModel, Field
 
 import backend
 
 load_dotenv()
 MAX_DOCUMENT_BYTES = int(os.getenv("BALOY_MAX_DOCUMENT_BYTES", str(25 * 1024 * 1024)))
+DEFAULT_ORGANIZATION_ID = os.getenv("BALOY_DEFAULT_ORGANIZATION_ID", "collabcircle")
+
+logging.basicConfig(level=os.getenv("BALOY_LOG_LEVEL", "INFO"))
+logger = logging.getLogger("boloy")
 
 app = FastAPI(
     title="Boloy AI Service",
     version="0.1.0",
     description="Private bilingual RAG service for CollabCircle.",
 )
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "%s %s %s %.1fms request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        elapsed_ms,
+        request_id,
+    )
+    return response
 
 
 class HistoryMessage(BaseModel):
@@ -91,7 +117,11 @@ def get_store():
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"service": "boloy", "status": "ok"}
+    return {
+        "service": "boloy",
+        "status": "ok",
+        "knowledge_base": "ready" if get_store() is not None else "empty",
+    }
 
 
 @app.get(
@@ -121,7 +151,7 @@ def documents(
 )
 async def ingest(
     files: list[UploadFile] = File(...),
-    organization_id: str = "collabcircle",
+    organization_id: str = Query(default=DEFAULT_ORGANIZATION_ID, min_length=1),
 ) -> IngestResponse:
     if not files:
         raise HTTPException(status_code=400, detail="At least one PDF is required")
@@ -156,11 +186,18 @@ async def ingest(
     "/v1/knowledge/documents/{document_id}",
     dependencies=[Depends(require_internal_access)],
 )
-def remove_document(document_id: str) -> dict[str, int | str]:
+def remove_document(
+    document_id: str,
+    organization_id: str = Query(default=DEFAULT_ORGANIZATION_ID, min_length=1),
+) -> dict[str, int | str]:
     vector_store = get_store()
     if vector_store is None:
         raise HTTPException(status_code=404, detail="Knowledge base is empty")
-    deleted = backend.delete_document(vector_store, document_id)
+    deleted = backend.delete_document(
+        vector_store,
+        document_id,
+        organization_id=organization_id,
+    )
     if not deleted:
         raise HTTPException(status_code=404, detail="Document not found")
     get_store.cache_clear()

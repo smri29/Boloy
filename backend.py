@@ -96,7 +96,12 @@ def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
     for filename, content in documents:
         content_hash = hashlib.sha256(content).hexdigest()
         existing = vector_store.get(
-            where={"content_hash": content_hash},
+            where={
+                "$and": [
+                    {"content_hash": content_hash},
+                    {"organization_id": organization_id},
+                ]
+            },
             include=["metadatas"],
         )
         if existing.get("ids"):
@@ -109,7 +114,9 @@ def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
             temporary_file.flush()
             pages = PyPDFLoader(temporary_file.name).load()
 
-        document_id = content_hash[:16]
+        document_id = hashlib.sha256(
+            f"{organization_id}:{content_hash}".encode()
+        ).hexdigest()[:16]
         splits = text_splitter.split_documents(pages)
         for index, split in enumerate(splits):
             split.metadata.update({
@@ -161,15 +168,21 @@ def list_documents(vector_store, organization_id=None):
     return list(documents.values())
 
 
-def delete_document(vector_store, document_id):
+def delete_document(vector_store, document_id, organization_id=None):
     """Delete all chunks belonging to a document."""
+    where = {"document_id": document_id}
+    if organization_id:
+        where = {"$and": [where, {"organization_id": organization_id}]}
     records = vector_store.get(
-        where={"document_id": document_id},
+        where=where,
         include=["metadatas"],
     )
     if not records.get("ids"):
+        source_where = {"source": document_id}
+        if organization_id:
+            source_where = {"$and": [source_where, {"organization_id": organization_id}]}
         records = vector_store.get(
-            where={"source": document_id},
+            where=source_where,
             include=["metadatas"],
         )
     ids = records.get("ids", [])
