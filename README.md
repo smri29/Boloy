@@ -1,16 +1,18 @@
-# Orbit 🪐
+# Boloy (বলয়) 🪐
 **A RAG-powered internal research assistant for CollabCircle.**
 
-Orbit is a specialized AI chatbot designed to serve as the central knowledge hub for CollabCircle. Powered by Google's Gemini API and LangChain, Orbit ingests internal research papers, policy documents, and meeting minutes to provide accurate, context-aware answers to organization members.
+Boloy is a specialized bilingual AI assistant designed to serve as the central knowledge hub for CollabCircle. Powered by Google's Gemini API and LangChain, Boloy ingests internal research papers, policy documents, and meeting minutes to provide accurate, context-aware answers in Bangla and English.
 
 ## Features
+* **Bilingual:** Responds naturally in Bangla, English, or mixed Bangla-English.
 * **Walled Garden:** Answers questions *only* based on the internal CollabCircle documents you upload.
 * **Zero-Cost Embeddings:** Uses a local embedding model (HuggingFace) to process documents without hitting API rate limits.
 * **Privacy First:** Uses a local vector database (ChromaDB) to store document knowledge securely.
 * **Smart Fallback:** Automatically handles deployment environments (Linux/Cloud) vs. local development (Windows).
 
 ## Tech Stack
-* **Frontend:** Streamlit
+* **AI Service:** FastAPI (private service for the CollabCircle NestJS backend)
+* **Legacy/Local UI:** Streamlit
 * **LLM:** Google Gemini Flash (via `gemini-flash-latest` for stability)
 * **Embeddings:** HuggingFace (`all-MiniLM-L6-v2` running locally)
 * **Vector Store:** ChromaDB
@@ -57,9 +59,17 @@ streamlit run app.py
 
 *Note: The first time you run the app, it will download the embedding model (~90MB). This is normal.*
 
+### 5. Run the private API
+
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+The NestJS backend should call `POST /v1/chat`. Set `BALOY_INTERNAL_TOKEN` in production and send it as the `X-Boloy-Token` header.
+
 ---
 
-5. Reboot the app. Orbit handles the SQLite database requirements automatically via `pysqlite3-binary`.
+6. Reboot the app. Boloy handles the SQLite database requirements automatically via `pysqlite3-binary`.
 
 ## License
 

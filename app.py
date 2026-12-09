@@ -17,7 +17,7 @@ load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
 st.set_page_config(
-    page_title="Orbit 🪐", 
+    page_title="Boloy (বলয়) 🪐", 
     page_icon="🪐", 
     layout="wide",
     initial_sidebar_state="expanded"
@@ -53,25 +53,25 @@ if "vector_store" not in st.session_state:
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {"role": "assistant", "content": "Hi, I'm Orbit! The AI assistant for CollabCircle. How may I help you?"}
+        {"role": "assistant", "content": "Hi, I'm Boloy (বলয়), CollabCircle's bilingual AI assistant. How may I help you? / আমি বলয়, CollabCircle-এর দ্বিভাষিক AI assistant। কীভাবে সাহায্য করতে পারি?"}
     ]
 
 # --- UI: Sidebar ---
 with st.sidebar:
     # A. LOGO (Circular due to CSS above)
-    if os.path.exists("assets/logo.png"):
-        st.image("assets/logo.png", width=120)
+    if os.path.exists("assets/orbit_logo.png"):
+        st.image("assets/orbit_logo.png", width=120)
     else:
-        st.header("Orbit 🪐")
+        st.header("Boloy (বলয়) 🪐")
     
-    st.markdown("### CollabCircle Research")
+    st.markdown("### CollabCircle Research / গবেষণা")
     st.markdown("---")
     
     # B. STATUS & ADMIN
     if st.session_state.vector_store:
-        st.success("🟢 Orbit is Online")
+        st.success("🟢 Boloy is Online / বলয় চালু")
     else:
-        st.error("🔴 Brain Missing")
+        st.error("🔴 Knowledge Base Missing / জ্ঞানভাণ্ডার অনুপস্থিত")
 
     with st.expander("Admin Access"):
         password = st.text_input("Password", type="password")
@@ -101,11 +101,11 @@ with st.sidebar:
 col_a, col_b = st.columns([1, 5])
 with col_a:
     # Small logo in header too (also circular now)
-    if os.path.exists("assets/logo.png"):
-        st.image("assets/logo.png", width=70)
+    if os.path.exists("assets/orbit_logo.png"):
+        st.image("assets/orbit_logo.png", width=70)
 with col_b:
-    st.title("Orbit 🪐")
-    st.caption("The Knowledge Hub for CollabCircle")
+    st.title("Boloy (বলয়) 🪐")
+    st.caption("The bilingual knowledge hub for CollabCircle / CollabCircle-এর দ্বিভাষিক জ্ঞানভাণ্ডার")
 
 st.divider()
 
@@ -120,9 +120,9 @@ if prompt := st.chat_input("Ask about policies, research, or guidelines..."):
 
     if st.session_state.vector_store:
         try:
-            rag_chain = backend.get_rag_chain(st.session_state.vector_store)
+            rag_chain = backend.get_rag_chain(st.session_state.vector_store, language="auto")
             with st.spinner("Analyzing..."):
-                response = rag_chain.invoke({"input": prompt})
+                response = rag_chain.invoke({"input": prompt, "language": "auto"})
                 answer = response["answer"]
             
             st.chat_message("assistant").markdown(answer)
@@ -130,4 +130,4 @@ if prompt := st.chat_input("Ask about policies, research, or guidelines..."):
         except Exception as e:
             st.error(f"Error: {e}")
     else:
-        st.warning("Please upload documents in the Admin panel.")
+        st.warning("Please upload documents in the Admin panel / Admin panel থেকে documents upload করুন।")

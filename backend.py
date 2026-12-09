@@ -50,17 +50,20 @@ def update_knowledge_base(uploaded_files):
     )
     return vector_store
 
-def get_rag_chain(vector_store):
+def get_rag_chain(vector_store, language="auto"):
     """Creates the RAG chain (Retrieval + Generation)."""
     retriever = vector_store.as_retriever()
     
     # SYSTEM PROMPT: Note I removed the "Say Hi" instruction here!
     system_prompt = (
-        "You are Orbit, the AI assistant for CollabCircle. "
+        "You are Boloy (বলয়), the bilingual AI assistant for CollabCircle. "
         "Your tone is helpful, professional, and encouraging. "
-        "Use the following pieces of retrieved context to answer the question. "
-        "If you don't know the answer based on the context, say so politely. "
-        "Context: {context}"
+        "Use only the retrieved context to answer CollabCircle knowledge questions. "
+        "If the answer is not supported by the context, say so politely instead of guessing. "
+        "Preserve names, numbers, policy terms, and citations accurately. "
+        "Respond in the same language as the user: Bangla for Bangla questions, English for English questions, "
+        "and naturally use both when the user mixes them. The requested language mode is: {language}. "
+        "Retrieved context: {context}"
     )
     
     prompt_template = ChatPromptTemplate.from_messages([
