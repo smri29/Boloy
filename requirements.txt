@@ -20,7 +20,7 @@ sentence-transformers==3.0.1
 chromadb==0.5.23
 pypdf==5.1.0
 python-dotenv==1.0.1
-pysqlite3-binary==0.5.4
+pysqlite3-binary==0.5.4; platform_system != "Windows"
 redis==5.2.1
 numpy==1.26.4
 scipy==1.14.1
