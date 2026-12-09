@@ -15,6 +15,7 @@ import backend
 # 2. Config & Branding
 load_dotenv()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+LEGACY_ADMIN_PASSWORD = os.getenv("BALOY_LEGACY_ADMIN_PASSWORD")
 
 st.set_page_config(
     page_title="Boloy (বলয়) 🪐", 
@@ -75,7 +76,7 @@ with st.sidebar:
 
     with st.expander("Admin Access"):
         password = st.text_input("Password", type="password")
-        if password == "collab123": 
+        if LEGACY_ADMIN_PASSWORD and password == LEGACY_ADMIN_PASSWORD:
             uploaded_files = st.file_uploader("Upload Docs", type="pdf", accept_multiple_files=True)
             if st.button("Update Database"):
                 if uploaded_files:
@@ -122,7 +123,14 @@ if prompt := st.chat_input("Ask about policies, research, or guidelines..."):
         try:
             rag_chain = backend.get_rag_chain(st.session_state.vector_store, language="auto")
             with st.spinner("Analyzing..."):
-                response = rag_chain.invoke({"input": prompt, "language": "auto"})
+                response = rag_chain.invoke({
+                    "input": prompt,
+                    "language": "auto",
+                    "chat_history": [
+                        (message["role"], message["content"])
+                        for message in st.session_state.messages[:-1]
+                    ],
+                })
                 answer = response["answer"]
             
             st.chat_message("assistant").markdown(answer)

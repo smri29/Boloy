@@ -47,6 +47,7 @@ Boloy is a specialized bilingual AI assistant designed to serve as the central k
 Create a `.env` file in the root directory and add your Google API key:
 ```ini
 GOOGLE_API_KEY="AIzaSy....."
+BALOY_INTERNAL_TOKEN="replace-with-a-long-random-secret"
 
 ```
 
@@ -66,6 +67,18 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
 The NestJS backend should call `POST /v1/chat`. Set `BALOY_INTERNAL_TOKEN` in production and send it as the `X-Boloy-Token` header.
+
+Optional runtime settings:
+
+```ini
+BALOY_LLM_MODEL="gemini-flash-latest"
+BALOY_EMBEDDING_MODEL="all-MiniLM-L6-v2"
+BALOY_RETRIEVAL_K="5"
+BALOY_CHUNK_SIZE="1000"
+BALOY_CHUNK_OVERLAP="200"
+```
+
+The included `Dockerfile` and `render.yaml` configure Boloy as a Render web service. The first deployment downloads the local embedding model.
 
 ---
 

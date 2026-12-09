@@ -25,12 +25,18 @@ app = FastAPI(
 )
 
 
+class HistoryMessage(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     language: str = Field(default="auto", pattern="^(auto|bn|en)$")
     conversation_id: Optional[str] = None
     user_id: Optional[str] = None
     organization_id: Optional[str] = None
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=20)
 
 
 class Citation(BaseModel):
@@ -81,7 +87,13 @@ def chat(request: ChatRequest) -> ChatResponse:
 
     try:
         chain = backend.get_rag_chain(vector_store, language=request.language)
-        result = chain.invoke({"input": request.message, "language": request.language})
+        result = chain.invoke({
+            "input": request.message,
+            "language": request.language,
+            "chat_history": [
+                (message.role, message.content) for message in request.history
+            ],
+        })
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Boloy generation failed") from exc
 
