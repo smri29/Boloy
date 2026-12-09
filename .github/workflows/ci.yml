@@ -22,4 +22,4 @@ jobs:
       - name: Validate evaluation data
         run: python -m json.tool evals/questions.json >/dev/null
       - name: Run tests
-        run: pytest
+        run: python -m pytest
