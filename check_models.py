@@ -1,22 +1,42 @@
+"""List Gemini models available to the configured API key.
+
+This diagnostic uses the official REST endpoint so it does not pull the
+deprecated ``google-generativeai`` compatibility SDK into Boloy.
+"""
+
+import json
 import os
+import sys
+import urllib.error
+import urllib.request
+
 from dotenv import load_dotenv
-import google.generativeai as genai
 
-# Load your API key
-load_dotenv()
-api_key = os.getenv("GOOGLE_API_KEY")
 
-if not api_key:
-    print("Error: API Key not found in .env file")
-else:
-    # Configure the library
-    genai.configure(api_key=api_key)
+def main() -> int:
+    load_dotenv()
+    api_key = os.getenv("GOOGLE_API_KEY")
+    if not api_key:
+        print("GOOGLE_API_KEY is not configured", file=sys.stderr)
+        return 1
 
-    print("--- 🔍 CHECKING AVAILABLE MODELS ---")
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        headers={"x-goog-api-key": api_key},
+    )
     try:
-        # Ask Google what models are available for 'generateContent'
-        for m in genai.list_models():
-            if 'generateContent' in m.supported_generation_methods:
-                print(f"✅ Found: {m.name}")
-    except Exception as e:
-        print(f"❌ Error: {e}")
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read())
+    except (urllib.error.URLError, json.JSONDecodeError) as error:
+        print(f"Gemini model lookup failed: {error}", file=sys.stderr)
+        return 1
+
+    print("Models supporting generateContent:")
+    for model in payload.get("models", []):
+        if "generateContent" in model.get("supportedGenerationMethods", []):
+            print(model.get("name", "unknown"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

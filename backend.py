@@ -13,22 +13,26 @@ except ImportError:
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain.chains import create_history_aware_retriever, create_retrieval_chain
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_community.document_loaders import PyPDFLoader
+from boloy.config import load_settings
+from boloy.ingestion import safe_filename
+from boloy.rag import DOCUMENT_PROMPT, build_system_prompt
+from boloy.storage.chroma import ChromaStorage
 
-# --- CONFIGURATION ---
-BASE_DIR = Path(__file__).resolve().parent
-PERSIST_DIRECTORY = os.getenv("BALOY_VECTOR_DB_PATH", str(BASE_DIR / "chroma_db"))
-EMBEDDING_MODEL = os.getenv("BALOY_EMBEDDING_MODEL", "all-MiniLM-L6-v2")
-LLM_MODEL = os.getenv("BALOY_LLM_MODEL", "gemini-flash-latest")
-CHUNK_SIZE = int(os.getenv("BALOY_CHUNK_SIZE", "1000"))
-CHUNK_OVERLAP = int(os.getenv("BALOY_CHUNK_OVERLAP", "200"))
-RETRIEVAL_K = int(os.getenv("BALOY_RETRIEVAL_K", "5"))
-DEFAULT_ORGANIZATION_ID = os.getenv("BALOY_DEFAULT_ORGANIZATION_ID", "collabcircle")
+# Configuration is resolved once through the centralized settings object.
+SETTINGS = load_settings()
+PERSIST_DIRECTORY = SETTINGS.vector_db_path
+EMBEDDING_MODEL = SETTINGS.embedding_model
+LLM_MODEL = SETTINGS.llm_model
+CHUNK_SIZE = SETTINGS.chunk_size
+CHUNK_OVERLAP = SETTINGS.chunk_overlap
+RETRIEVAL_K = SETTINGS.retrieval_k
+DEFAULT_ORGANIZATION_ID = SETTINGS.default_organization_id
+VECTOR_BACKEND = SETTINGS.vector_backend
 
 
 @lru_cache(maxsize=1)
@@ -51,14 +55,16 @@ def ensure_organization_metadata(vector_store):
 
 def get_vector_store():
     """Loads the existing Vector DB if it exists, otherwise returns None."""
+    if VECTOR_BACKEND != "chroma":
+        raise RuntimeError(f"Unsupported BALOY_VECTOR_BACKEND: {VECTOR_BACKEND}")
     if not os.path.isdir(PERSIST_DIRECTORY):
         return None
 
     if os.path.exists(PERSIST_DIRECTORY) and os.path.isdir(PERSIST_DIRECTORY):
-        vector_store = Chroma(
-            persist_directory=PERSIST_DIRECTORY,
-            embedding_function=get_embedding_function(),
-        )
+        vector_store = ChromaStorage(
+            PERSIST_DIRECTORY,
+            get_embedding_function(),
+        ).open()
         ensure_organization_metadata(vector_store)
         return vector_store
     return None
@@ -86,15 +92,18 @@ def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
     all_splits = []
     ingested = []
     skipped = []
+    seen_hashes = set()
 
     Path(PERSIST_DIRECTORY).mkdir(parents=True, exist_ok=True)
-    vector_store = Chroma(
-        persist_directory=PERSIST_DIRECTORY,
-        embedding_function=embedding_function,
-    )
+    vector_store = ChromaStorage(PERSIST_DIRECTORY, embedding_function).open()
 
     for filename, content in documents:
         content_hash = hashlib.sha256(content).hexdigest()
+        hash_key = (organization_id, content_hash)
+        if hash_key in seen_hashes:
+            skipped.append(filename)
+            continue
+        seen_hashes.add(hash_key)
         existing = vector_store.get(
             where={
                 "$and": [
@@ -108,7 +117,7 @@ def ingest_documents(documents, organization_id=DEFAULT_ORGANIZATION_ID):
             skipped.append(filename)
             continue
 
-        safe_name = Path(filename).name
+        safe_name = safe_filename(filename)
         with tempfile.NamedTemporaryFile(suffix=".pdf") as temporary_file:
             temporary_file.write(content)
             temporary_file.flush()
@@ -214,16 +223,7 @@ def get_rag_chain(vector_store, language="auto", organization_id=None):
         contextualize_prompt,
     )
 
-    system_prompt = (
-        "You are Boloy (বলয়), the bilingual AI assistant for CollabCircle. "
-        "Your tone is helpful, professional, and encouraging. "
-        "Use only the retrieved context to answer CollabCircle knowledge questions. "
-        "If the answer is not supported by the context, say so politely instead of guessing. "
-        "Preserve names, numbers, policy terms, and citations accurately. "
-        "Respond in the same language as the user: Bangla for Bangla questions, English for English questions, "
-        "and naturally use both when the user mixes them. The requested language mode is: {language}. "
-        "Retrieved context: {context}"
-    )
+    system_prompt = build_system_prompt(language)
 
     prompt_template = ChatPromptTemplate.from_messages([
         ("system", system_prompt),
@@ -231,9 +231,7 @@ def get_rag_chain(vector_store, language="auto", organization_id=None):
         ("human", "{input}"),
     ])
 
-    document_prompt = ChatPromptTemplate.from_template(
-        "[Source: {source} | Page: {page}]\n{page_content}"
-    )
+    document_prompt = ChatPromptTemplate.from_template(DOCUMENT_PROMPT)
     question_answer_chain = create_stuff_documents_chain(
         llm,
         prompt_template,

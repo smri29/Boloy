@@ -16,6 +16,7 @@ def call_api(base_url, token, question):
         "message": question["question"],
         "language": question["language"],
         "organization_id": question["organization_id"],
+        "conversation_id": f"eval-{question['id']}",
     }).encode()
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat",
@@ -40,7 +41,18 @@ def main():
     for question in questions:
         try:
             result = call_api(base_url, token, question)
-            passed = bool(result.get("answer")) and bool(result.get("citations"))
+            citations = result.get("citations", [])
+            sources = {citation.get("source") for citation in citations}
+            pages = {citation.get("page") for citation in citations}
+            expected_sources = set(question.get("expected_sources", []))
+            expected_pages = set(question.get("expected_pages", []))
+            passed = (
+                bool(result.get("answer"))
+                and bool(citations)
+                and result.get("grounded") is question.get("grounded_expected", True)
+                and (not expected_sources or sources.intersection(expected_sources))
+                and (not expected_pages or pages.intersection(expected_pages))
+            )
             print(f"{'PASS' if passed else 'FAIL'} {question['id']}")
             if not passed:
                 failures.append(question["id"])

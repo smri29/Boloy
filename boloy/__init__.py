@@ -1,0 +1,2 @@
+"""Boloy AI service package."""
+

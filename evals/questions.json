@@ -4,20 +4,39 @@
     "question": "What is CollabCircle's mission?",
     "language": "en",
     "organization_id": "collabcircle",
-    "required_source_term": "CollabCircle"
+    "required_source_term": "CollabCircle",
+    "expected_sources": ["CollabCircle_Policy_v2.0_20251117.pdf", "CollabCircle Knowledge Base.pdf"],
+    "expected_pages": [0],
+    "grounded_expected": true
   },
   {
     "id": "researcher-recruitment",
     "question": "What are the steps for recruiting a new researcher?",
     "language": "en",
     "organization_id": "collabcircle",
-    "required_source_term": "CollabCircle"
+    "required_source_term": "CollabCircle",
+    "expected_sources": ["CollabCircle_Policy_v2.0_20251117.pdf"],
+    "expected_pages": [0, 1],
+    "grounded_expected": true
   },
   {
     "id": "publication-quota-bn",
     "question": "একজন Researcher-এর annual publication quota কত?",
     "language": "bn",
     "organization_id": "collabcircle",
-    "required_source_term": "CollabCircle"
+    "required_source_term": "CollabCircle",
+    "expected_sources": ["CollabCircle Knowledge Base.pdf"],
+    "expected_pages": [1],
+    "grounded_expected": true
+  },
+  {
+    "id": "mixed-researcher-recruitment",
+    "question": "CollabCircle-er new researcher recruit korar process ta ki?",
+    "language": "auto",
+    "organization_id": "collabcircle",
+    "required_source_term": "CollabCircle",
+    "expected_sources": ["CollabCircle_Policy_v2.0_20251117.pdf"],
+    "expected_pages": [0, 1],
+    "grounded_expected": true
   }
 ]
