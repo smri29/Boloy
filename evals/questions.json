@@ -1,0 +1,23 @@
+[
+  {
+    "id": "policy-mission",
+    "question": "What is CollabCircle's mission?",
+    "language": "en",
+    "organization_id": "collabcircle",
+    "required_source_term": "CollabCircle"
+  },
+  {
+    "id": "researcher-recruitment",
+    "question": "What are the steps for recruiting a new researcher?",
+    "language": "en",
+    "organization_id": "collabcircle",
+    "required_source_term": "CollabCircle"
+  },
+  {
+    "id": "publication-quota-bn",
+    "question": "একজন Researcher-এর annual publication quota কত?",
+    "language": "bn",
+    "organization_id": "collabcircle",
+    "required_source_term": "CollabCircle"
+  }
+]

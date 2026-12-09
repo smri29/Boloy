@@ -2,7 +2,7 @@ services:
   - type: web
     name: collabcircle-boloy
     runtime: docker
-    healthCheckPath: /health
+    healthCheckPath: /ready
     envVars:
       - key: GOOGLE_API_KEY
         sync: false
@@ -10,3 +10,5 @@ services:
         sync: false
       - key: BALOY_VECTOR_DB_PATH
         value: /app/chroma_db
+      - key: BALOY_ENV
+        value: production

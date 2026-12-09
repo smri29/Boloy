@@ -231,5 +231,12 @@ def get_rag_chain(vector_store, language="auto", organization_id=None):
         ("human", "{input}"),
     ])
 
-    question_answer_chain = create_stuff_documents_chain(llm, prompt_template)
+    document_prompt = ChatPromptTemplate.from_template(
+        "[Source: {source} | Page: {page}]\n{page_content}"
+    )
+    question_answer_chain = create_stuff_documents_chain(
+        llm,
+        prompt_template,
+        document_prompt=document_prompt,
+    )
     return create_retrieval_chain(history_aware_retriever, question_answer_chain)

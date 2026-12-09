@@ -39,7 +39,9 @@ Response:
   "citations": [
     {"source": "CollabCircle_Policy.pdf", "page": 2}
   ],
-  "conversation_id": "conversation-123"
+  "conversation_id": "conversation-123",
+  "grounded": true,
+  "retrieved_chunks": 5
 }
 ```
 
@@ -67,3 +69,5 @@ The POST endpoint accepts one or more PDF files as multipart field `files`. Dupl
 - `503`: knowledge base is unavailable
 
 `X-Request-ID` is returned on every response. NestJS should forward its own request ID when available and include Boloy's returned ID in logs.
+
+`GET /health` is a liveness check. `GET /ready` verifies the Gemini key, production service token, and knowledge base and should be used for deployment readiness monitoring.

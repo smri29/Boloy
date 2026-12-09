@@ -87,11 +87,20 @@ BALOY_RETRIEVAL_K="5"
 BALOY_CHUNK_SIZE="1000"
 BALOY_CHUNK_OVERLAP="200"
 BALOY_MAX_DOCUMENT_BYTES="26214400"
+BALOY_ENV="development"
 ```
 
-The included `Dockerfile` and `render.yaml` configure Boloy as a Render web service. The first deployment downloads the local embedding model.
+The included `Dockerfile` and `render.yaml` configure Boloy as a Render web service. Use `/health` for liveness and `/ready` for dependency readiness. The first deployment downloads the local embedding model.
 
 See [docs/api-contract.md](docs/api-contract.md) for the NestJS integration contract and error behavior.
+
+To run the lightweight deployed-service regression checks:
+
+```bash
+BALOY_API_URL=http://localhost:8000 \
+BALOY_INTERNAL_TOKEN="your-token" \
+python evaluate.py
+```
 
 ---
 

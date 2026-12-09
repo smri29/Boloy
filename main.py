@@ -23,6 +23,7 @@ import backend
 load_dotenv()
 MAX_DOCUMENT_BYTES = int(os.getenv("BALOY_MAX_DOCUMENT_BYTES", str(25 * 1024 * 1024)))
 DEFAULT_ORGANIZATION_ID = os.getenv("BALOY_DEFAULT_ORGANIZATION_ID", "collabcircle")
+ENVIRONMENT = os.getenv("BALOY_ENV", "development").lower()
 
 logging.basicConfig(level=os.getenv("BALOY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("boloy")
@@ -75,6 +76,8 @@ class ChatResponse(BaseModel):
     answer: str
     citations: list[Citation]
     conversation_id: Optional[str] = None
+    grounded: bool = True
+    retrieved_chunks: int = 0
 
 
 class IngestedDocument(BaseModel):
@@ -122,6 +125,24 @@ def health() -> dict[str, str]:
         "status": "ok",
         "knowledge_base": "ready" if get_store() is not None else "empty",
     }
+
+
+@app.get("/ready")
+def readiness() -> dict[str, str]:
+    """Deployment readiness check; unlike /health, this verifies dependencies."""
+    missing = []
+    if not os.getenv("GOOGLE_API_KEY"):
+        missing.append("GOOGLE_API_KEY")
+    if ENVIRONMENT == "production" and not os.getenv("BALOY_INTERNAL_TOKEN"):
+        missing.append("BALOY_INTERNAL_TOKEN")
+    if get_store() is None:
+        missing.append("knowledge_base")
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "not_ready", "missing": missing},
+        )
+    return {"service": "boloy", "status": "ready"}
 
 
 @app.get(
@@ -245,4 +266,6 @@ def chat(request: ChatRequest) -> ChatResponse:
         answer=result["answer"],
         citations=citations,
         conversation_id=request.conversation_id,
+        grounded=bool(result.get("context")),
+        retrieved_chunks=len(result.get("context", [])),
     )
